@@ -1,7 +1,7 @@
 package com.priorityqueue.config;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import com.priorityqueue.util.Base64Url;
 import com.priorityqueue.util.JsonUtil;
 
 import java.io.IOException;
@@ -29,339 +29,173 @@ public class PriorityQueueConfig {
 
     public enum Mode {
         HUB,
-        TARGET
+        GATE
     }
 
-    @JsonProperty("Mode")
+    @JsonProperty("mode")
     private Mode mode = Mode.HUB;
 
-    @JsonProperty("Security")
-    private Security security = new Security();
+    @JsonProperty("anarchyHost")
+    private String anarchyHost = "127.0.0.1";
 
-    @JsonProperty("Hub")
-    private Hub hub = new Hub();
+    @JsonProperty("anarchyPort")
+    private int anarchyPort = 5521;
 
-    @JsonProperty("Target")
-    private Target target = new Target();
+    @JsonProperty("hubHost")
+    private String hubHost = "127.0.0.1";
 
-    @JsonProperty("Queue")
-    private Queue queue = new Queue();
+    @JsonProperty("hubPort")
+    private int hubPort = 5520;
 
-    @JsonProperty("Ranks")
-    private List<Rank> ranks = new ArrayList<>();
+    @JsonProperty("sharedSecret")
+    private String sharedSecret = "CHANGE_ME_LONG_RANDOM";
 
-    @JsonProperty("Permissions")
-    private Permissions permissions = new Permissions();
+    @JsonProperty("tokenTtlSeconds")
+    private int tokenTtlSeconds = 30;
+
+    @JsonProperty("drainPerSecond")
+    private int drainPerSecond = 1;
+
+    @JsonProperty("allowDirectConnect")
+    private boolean allowDirectConnect = false;
+
+    @JsonProperty("softCap")
+    private int softCap = 40;
+
+    @JsonProperty("hardCap")
+    private int hardCap = 50;
+
+    @JsonProperty("messages")
+    private Messages messages = new Messages();
+
+    @JsonProperty("priorities")
+    private List<Priority> priorities = new ArrayList<>();
+
+    @JsonProperty("fallbackUuids")
+    private FallbackUuids fallbackUuids = new FallbackUuids();
 
     public Mode getMode() {
         return mode;
     }
 
-    public Security getSecurity() {
-        return security;
+    public String getAnarchyHost() {
+        return anarchyHost;
     }
 
-    public Hub getHub() {
-        return hub;
+    public int getAnarchyPort() {
+        return anarchyPort;
     }
 
-    public Target getTarget() {
-        return target;
+    public String getHubHost() {
+        return hubHost;
     }
 
-    public Queue getQueue() {
-        return queue;
+    public int getHubPort() {
+        return hubPort;
     }
 
-    public List<Rank> getRanks() {
-        return ranks;
+    public String getSharedSecret() {
+        return sharedSecret;
     }
 
-    public Permissions getPermissions() {
-        return permissions;
+    public int getTokenTtlSeconds() {
+        return tokenTtlSeconds;
     }
 
-    public void ensureSecret() {
-        if (security.sharedSecret == null || security.sharedSecret.isBlank() || "CHANGE_ME".equals(security.sharedSecret)) {
-            security.sharedSecret = Base64Url.randomToken(32);
-        }
+    public int getDrainPerSecond() {
+        return drainPerSecond;
+    }
+
+    public boolean isAllowDirectConnect() {
+        return allowDirectConnect;
+    }
+
+    public int getSoftCap() {
+        return softCap;
+    }
+
+    public int getHardCap() {
+        return hardCap;
+    }
+
+    public Messages getMessages() {
+        return messages;
+    }
+
+    public List<Priority> getPriorities() {
+        return priorities;
+    }
+
+    public FallbackUuids getFallbackUuids() {
+        return fallbackUuids;
     }
 
     private static PriorityQueueConfig defaults() {
         PriorityQueueConfig config = new PriorityQueueConfig();
-        config.security.sharedSecret = "CHANGE_ME";
-        config.ranks.add(new Rank("owner", 100, "rank.owner"));
-        config.ranks.add(new Rank("vip", 50, "rank.vip"));
-        config.ranks.add(new Rank("default", 0, "rank.default"));
-        config.permissions.bypassPermissions.add("priorityqueue.bypass");
+        config.priorities.add(new Priority("rank.owner", 100));
+        config.priorities.add(new Priority("rank.vip", 50));
+        config.priorities.add(new Priority("rank.default", 0));
         return config;
     }
 
-    public static class Security {
-        @JsonProperty("SharedSecret")
-        private String sharedSecret = "CHANGE_ME";
+    public static class Messages {
+        @JsonProperty("queued")
+        private String queued = "Queued for Anarchy. Position: {pos}/{size}";
 
-        public String getSharedSecret() {
-            return sharedSecret;
+        @JsonProperty("sending")
+        private String sending = "Sending you to Anarchy...";
+
+        @JsonProperty("bounced")
+        private String bounced = "Anarchy is busy. You're still queued. Position: {pos}/{size}";
+
+        public String getQueued() {
+            return queued;
+        }
+
+        public String getSending() {
+            return sending;
+        }
+
+        public String getBounced() {
+            return bounced;
         }
     }
 
-    public static class Hub {
-        @JsonProperty("TargetHost")
-        private String targetHost = "127.0.0.1";
+    public static class Priority {
+        @JsonProperty("permission")
+        private final String permission;
 
-        @JsonProperty("TargetPort")
-        private int targetPort = 25566;
+        @JsonProperty("weight")
+        private final int weight;
 
-        @JsonProperty("HubHost")
-        private String hubHost = "127.0.0.1";
-
-        @JsonProperty("HubPort")
-        private int hubPort = 25565;
-
-        @JsonProperty("PollIntervalMs")
-        private long pollIntervalMs = 1500L;
-
-        @JsonProperty("TransferRetryBaseMs")
-        private long transferRetryBaseMs = 1500L;
-
-        @JsonProperty("TransferRetryMaxMs")
-        private long transferRetryMaxMs = 15000L;
-
-        @JsonProperty("PauseTransfers")
-        private boolean pauseTransfers = false;
-
-        @JsonProperty("EtaWindowSamples")
-        private int etaWindowSamples = 30;
-
-        @JsonProperty("MessageCooldownMs")
-        private long messageCooldownMs = 3000L;
-
-        @JsonProperty("StatusUrl")
-        private String statusUrl = "http://127.0.0.1:9010/pq/status";
-
-        @JsonProperty("ReserveUrl")
-        private String reserveUrl = "http://127.0.0.1:9010/pq/reserve";
-
-        @JsonProperty("HttpTimeoutMs")
-        private long httpTimeoutMs = 1200L;
-
-        public String getTargetHost() {
-            return targetHost;
-        }
-
-        public int getTargetPort() {
-            return targetPort;
-        }
-
-        public String getHubHost() {
-            return hubHost;
-        }
-
-        public int getHubPort() {
-            return hubPort;
-        }
-
-        public long getPollIntervalMs() {
-            return pollIntervalMs;
-        }
-
-        public long getTransferRetryBaseMs() {
-            return transferRetryBaseMs;
-        }
-
-        public long getTransferRetryMaxMs() {
-            return transferRetryMaxMs;
-        }
-
-        public boolean isPauseTransfers() {
-            return pauseTransfers;
-        }
-
-        public int getEtaWindowSamples() {
-            return etaWindowSamples;
-        }
-
-        public long getMessageCooldownMs() {
-            return messageCooldownMs;
-        }
-
-        public String getStatusUrl() {
-            return statusUrl;
-        }
-
-        public String getReserveUrl() {
-            return reserveUrl;
-        }
-
-        public long getHttpTimeoutMs() {
-            return httpTimeoutMs;
-        }
-    }
-
-    public static class Target {
-        @JsonProperty("MaxPlayersHard")
-        private int maxPlayersHard = 60;
-
-        @JsonProperty("ReservedSlots")
-        private int reservedSlots = 10;
-
-        @JsonProperty("RedirectDirectToHub")
-        private boolean redirectDirectToHub = true;
-
-        @JsonProperty("AllowedSkewMs")
-        private long allowedSkewMs = 15000L;
-
-        @JsonProperty("NonceTtlMs")
-        private long nonceTtlMs = 60000L;
-
-        @JsonProperty("NonceCacheSize")
-        private int nonceCacheSize = 20000;
-
-        @JsonProperty("ReservationTtlMs")
-        private long reservationTtlMs = 15000L;
-
-        @JsonProperty("CleanupIntervalMs")
-        private long cleanupIntervalMs = 1000L;
-
-        @JsonProperty("HttpStatus")
-        private HttpStatus httpStatus = new HttpStatus();
-
-        @JsonProperty("StrictMaxHardCap")
-        private boolean strictMaxHardCap = true;
-
-        public int getMaxPlayersHard() {
-            return maxPlayersHard;
-        }
-
-        public int getReservedSlots() {
-            return reservedSlots;
-        }
-
-        public boolean isRedirectDirectToHub() {
-            return redirectDirectToHub;
-        }
-
-        public long getAllowedSkewMs() {
-            return allowedSkewMs;
-        }
-
-        public long getNonceTtlMs() {
-            return nonceTtlMs;
-        }
-
-        public int getNonceCacheSize() {
-            return nonceCacheSize;
-        }
-
-        public long getReservationTtlMs() {
-            return reservationTtlMs;
-        }
-
-        public long getCleanupIntervalMs() {
-            return cleanupIntervalMs;
-        }
-
-        public HttpStatus getHttpStatus() {
-            return httpStatus;
-        }
-
-        public boolean isStrictMaxHardCap() {
-            return strictMaxHardCap;
-        }
-    }
-
-    public static class HttpStatus {
-        @JsonProperty("Enabled")
-        private boolean enabled = true;
-
-        @JsonProperty("BindHost")
-        private String bindHost = "0.0.0.0";
-
-        @JsonProperty("BindPort")
-        private int bindPort = 9010;
-
-        public boolean isEnabled() {
-            return enabled;
-        }
-
-        public String getBindHost() {
-            return bindHost;
-        }
-
-        public int getBindPort() {
-            return bindPort;
-        }
-    }
-
-    public static class Queue {
-        @JsonProperty("AgingIntervalSeconds")
-        private long agingIntervalSeconds = 20L;
-
-        @JsonProperty("AgingStep")
-        private int agingStep = 1;
-
-        @JsonProperty("AgingMaxBonus")
-        private int agingMaxBonus = 20;
-
-        public long getAgingIntervalSeconds() {
-            return agingIntervalSeconds;
-        }
-
-        public int getAgingStep() {
-            return agingStep;
-        }
-
-        public int getAgingMaxBonus() {
-            return agingMaxBonus;
-        }
-    }
-
-    public static class Rank {
-        @JsonProperty("Name")
-        private String name;
-
-        @JsonProperty("Weight")
-        private int weight;
-
-        @JsonProperty("Permission")
-        private String permission;
-
-        public Rank() {
-        }
-
-        public Rank(String name, int weight, String permission) {
-            this.name = name;
-            this.weight = weight;
+        @JsonCreator
+        public Priority(@JsonProperty("permission") String permission, @JsonProperty("weight") int weight) {
             this.permission = permission;
-        }
-
-        public String getName() {
-            return name;
-        }
-
-        public int getWeight() {
-            return weight;
+            this.weight = weight;
         }
 
         public String getPermission() {
             return permission;
         }
+
+        public int getWeight() {
+            return weight;
+        }
     }
 
-    public static class Permissions {
-        @JsonProperty("AdminPermission")
-        private String adminPermission = "priorityqueue.admin";
+    public static class FallbackUuids {
+        @JsonProperty("ownerUuids")
+        private List<String> ownerUuids = new ArrayList<>();
 
-        @JsonProperty("BypassPermissions")
-        private List<String> bypassPermissions = new ArrayList<>();
+        @JsonProperty("vipUuids")
+        private List<String> vipUuids = new ArrayList<>();
 
-        public String getAdminPermission() {
-            return adminPermission;
+        public List<String> getOwnerUuids() {
+            return ownerUuids;
         }
 
-        public List<String> getBypassPermissions() {
-            return bypassPermissions;
+        public List<String> getVipUuids() {
+            return vipUuids;
         }
     }
 }

@@ -1,6 +1,6 @@
 package com.priorityqueue.crypto;
 
-import com.priorityqueue.util.Base64Url;
+import com.priorityqueue.util.Base64Util;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -17,7 +17,7 @@ public class HmacSigner {
         try {
             Mac mac = Mac.getInstance("HmacSHA256");
             mac.init(new SecretKeySpec(secret, "HmacSHA256"));
-            return Base64Url.encode(mac.doFinal(canonical.getBytes(StandardCharsets.UTF_8)));
+            return Base64Util.encode(mac.doFinal(canonical.getBytes(StandardCharsets.UTF_8)));
         } catch (Exception e) {
             throw new IllegalStateException("Unable to compute HMAC", e);
         }

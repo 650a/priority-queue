@@ -1,127 +1,105 @@
 # PriorityQueue
 
-PriorityQueue is a dual-mode Hytale Dedicated Server plugin that runs as either a **HUB** (queue manager) or a **TARGET** (capacity gate) using a single JAR. Drop the built JAR in `mods/` and switch mode in the config.
+PriorityQueue is a dual-mode **Hytale Dedicated Server** plugin that runs as either a **HUB** (queue manager) or a **GATE** (admission controller) using a single JAR. Drop the built JAR in `mods/` on both servers and switch mode in `mods/PriorityQueue/config.json`.
 
 ## Features
 
-- **Single JAR, dual-mode** HUB/TARGET with config toggle.
+- **Single JAR, dual-mode** HUB/GATE with config toggle.
 - **Real queue**: players stay connected on the HUB while waiting.
-- **Race-free reservations** using short-lived tokens.
-- **Signed payloads** with HMAC-SHA256, nonce replay protection, and timestamp skew checks.
-- **Transfer API usage**: `PlayerSetupConnectEvent.referToServer` + `PlayerRef.referToServer`.
-- **Priority + aging** queue ordering to avoid starvation.
-- **Embedded HTTP server** on TARGET for status + reservations.
-- **HUB rate limiting** with per-player exponential backoff and global cooldown.
+- **Signed transfer tokens** with HMAC-SHA256 and nonce replay protection.
+- **Priority queue** ordering by permissions + enqueue time.
+- **Native Hytale transfer API**: `PlayerSetupConnectEvent.referToServer(...)` and `PlayerRef.referToServer(...)`.
 
 ## Install
 
 1. Build the plugin:
    ```bash
-   ./gradlew test build
+   ./scripts/ci-build.sh
    ```
 2. Copy the output JAR to your server:
    ```text
    build/libs/PriorityQueue-<version>.jar
    ```
 3. Place it into the server `mods/` folder.
-4. Start the server once to generate `PriorityQueue.json`.
-5. Configure HUB or TARGET mode as needed.
+4. Start the server once to generate `mods/PriorityQueue/config.json`.
+5. Configure HUB or GATE mode as needed.
 
 > **Note**: The build expects `libs/HytaleServer.jar` to be present for compilation.
-> **Note**: The Gradle wrapper JAR is not checked in for binary-free repos; run `gradle wrapper` locally if needed.
+> **Note**: The Gradle wrapper can be repaired with `scripts/repair-gradle-wrapper.sh`.
 
 ## Configuration
 
-The plugin uses the Hytale config/codec pattern (`withConfig("PriorityQueue", CODEC)`) and generates defaults on first run.
+The plugin uses the Hytale config/codec pattern and writes `mods/PriorityQueue/config.json` on first run.
 
-Example (HUB):
+### HUB example
 ```json
 {
-  "Mode": "HUB",
-  "Security": {
-    "SharedSecret": "CHANGE_ME"
+  "mode": "HUB",
+  "anarchyHost": "YOUR_ANARCHY_HOST",
+  "anarchyPort": 5521,
+  "sharedSecret": "CHANGE_ME_LONG_RANDOM",
+  "tokenTtlSeconds": 30,
+  "drainPerSecond": 1,
+  "messages": {
+    "queued": "Queued for Anarchy. Position: {pos}/{size}",
+    "sending": "Sending you to Anarchy...",
+    "bounced": "Anarchy is busy. You're still queued. Position: {pos}/{size}"
   },
-  "Hub": {
-    "TargetHost": "127.0.0.1",
-    "TargetPort": 25566,
-    "HubHost": "127.0.0.1",
-    "HubPort": 25565,
-    "PollIntervalMs": 1500,
-    "TransferRetryBaseMs": 1500,
-    "TransferRetryMaxMs": 15000,
-    "PauseTransfers": false,
-    "EtaWindowSamples": 30,
-    "MessageCooldownMs": 3000,
-    "StatusUrl": "http://127.0.0.1:9010/pq/status",
-    "ReserveUrl": "http://127.0.0.1:9010/pq/reserve",
-    "HttpTimeoutMs": 1200
+  "priorities": [
+    {"permission": "rank.owner", "weight": 100},
+    {"permission": "rank.vip", "weight": 50},
+    {"permission": "rank.default", "weight": 0}
+  ],
+  "fallbackUuids": {
+    "ownerUuids": [],
+    "vipUuids": []
   }
 }
 ```
 
-Example (TARGET):
+### GATE example
 ```json
 {
-  "Mode": "TARGET",
-  "Target": {
-    "MaxPlayersHard": 60,
-    "ReservedSlots": 10,
-    "RedirectDirectToHub": true,
-    "AllowedSkewMs": 15000,
-    "NonceTtlMs": 60000,
-    "NonceCacheSize": 20000,
-    "ReservationTtlMs": 15000,
-    "CleanupIntervalMs": 1000,
-    "HttpStatus": {
-      "Enabled": true,
-      "BindHost": "0.0.0.0",
-      "BindPort": 9010
-    },
-    "StrictMaxHardCap": true
-  }
+  "mode": "GATE",
+  "hubHost": "YOUR_HUB_HOST",
+  "hubPort": 5520,
+  "sharedSecret": "CHANGE_ME_LONG_RANDOM",
+  "tokenTtlSeconds": 30,
+  "allowDirectConnect": false,
+  "softCap": 40,
+  "hardCap": 50
 }
 ```
 
 ## HUB flow
 
-1. Players connect to the HUB and join the queue.
-2. HUB polls `/pq/status` and requests `/pq/reserve` when capacity exists.
-3. HUB transfers players to TARGET via `PlayerRef.referToServer(...)` with a signed payload.
-4. If transfer fails or TARGET redirects back, the queue position is preserved according to config.
+1. Players connect to the HUB and run `/anarchy` to join the queue.
+2. The HUB drains the queue (`drainPerSecond`) and transfers players with signed tokens.
+3. If a player is redirected back by the GATE, they stay queued and keep their position.
 
-## TARGET flow
+## GATE flow
 
-1. Direct joins without eligibility are redirected to HUB during handshake via `PlayerSetupConnectEvent.referToServer(...)`.
-2. Reservation tokens are verified and consumed on connect.
-3. Public joins are allowed only up to `PublicCap`.
-
-## Permissions
-
-- Admin: `priorityqueue.admin`
-- Bypass: `priorityqueue.bypass` (configurable list)
+1. During handshake, the GATE verifies any provided token (HMAC + TTL + nonce + UUID).
+2. If no valid token exists, it redirects to the HUB unless direct connect is allowed.
+3. Direct connects are gated by `softCap`/`hardCap`.
 
 ## Commands
 
 **HUB mode:**
-- `/pq join` (alias `/priorityqueue`)
-- `/pq leave`
-- `/pq status`
-- `/pq ranks`
-- `/pq reload`
-- `/pq dump`
-- `/pq kick <user>`
-- `/pq force <user>`
-- `/pq pause on|off`
+- `/anarchy` — enqueue or show position
+- `/queue leave`
+- `/queue status`
+- `/queue reload` (admin)
 
-**TARGET mode:**
-- `/pq reload`
-- `/pq status`
+## Local testing
 
-## Troubleshooting
+1. Run `scripts/repair-gradle-wrapper.sh` once to ensure the wrapper is healthy.
+2. Run `./gradlew test build`.
 
-- **Queue not moving**: check HUB `StatusUrl`/`ReserveUrl`, target HTTP server bind, and shared secret.
-- **Immediate redirects**: ensure the player has a valid token or that public capacity is available.
-- **Signature failures**: make sure both servers use the same `SharedSecret`.
+## Security notes
+
+- Transfer payloads are signed with HMAC-SHA256 using `sharedSecret`.
+- Tokens expire quickly (`tokenTtlSeconds`) and include nonces for replay protection.
 
 ## License
 
