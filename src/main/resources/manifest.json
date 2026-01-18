@@ -1,0 +1,9 @@
+{
+  "id": "priorityqueue",
+  "name": "PriorityQueue",
+  "version": "0.1.0",
+  "authors": ["650a"],
+  "entrypoint": "com.priorityqueue.PriorityQueuePlugin",
+  "description": "Dual-mode HUB/TARGET priority queue with reservations and secure transfers.",
+  "license": "MIT"
+}
